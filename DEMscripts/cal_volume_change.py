@@ -174,7 +174,10 @@ def cal_carbon_mobilization(dem_diff_array,dem_diff_nodata, dem_diff_res, carbon
     carbon_array[:, ~valid_mask] = np.nan
 
     # adjust the carbon array to the same resolution as dem diff array
-    carbon_array = carbon_array * ((1.0*dem_diff_res / carbon_res) ** 2)  
+    # carbon_array = carbon_array * ((1.0*dem_diff_res / carbon_res) ** 2)  # wrong
+    # as the unit is kg/m^2, convert to the carbon content for each pixel
+    carbon_array = carbon_array * (dem_diff_res * dem_diff_res) 
+
 
     # calculate the layer number for each pixel, for nan values, we can set the layer number to 0, as they will not be used in the calculation 
     num_layer_each_pixel = np.floor((np.abs(dem_diff_array)+ 0.5*layer_depth) / layer_depth).astype(int)
@@ -381,6 +384,12 @@ def cal_volumetric_change_from_dem_diff(boundary_shp,raster_file_or_files,carbon
 
     # if os.path.isfile(save_path) is False:
     #     io_function.copy_file_to_dst(boundary_shp, save_path)
+    # carbon_move_list
+    total_carbon_sum = sum(carbon_mogive_list)
+    if total_carbon_sum > 0:
+        basic.outputlogMessage(f"Total carbon moved: {total_carbon_sum} Kg, {total_carbon_sum/1e12} Pg")
+
+    basic.outputlogMessage(f"Saving results to: {save_path}")
 
     vol_att = {'vol_chg': volume_res_list, 'INrangePer': in_range_per, 'D_diff_min':dem_diff_min, 'D_diff_max':dem_diff_max, 'carbon_mo': carbon_move_list}
     save_format = vector_gpd.guess_file_format_extension(save_path)
