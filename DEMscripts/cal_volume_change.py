@@ -26,6 +26,8 @@ from multiprocessing import Pool
 
 from skimage.transform import resize
 
+b_debug_save_raster = True
+
 def cal_volume(in_array, nodata,res_x, res_y,v_range=None, scale=1.0):
     # print(in_array)
     # print(in_array.shape)
@@ -218,7 +220,7 @@ def cal_carbon_mobilization(dem_diff_array,dem_diff_nodata, dem_diff_res, carbon
     # sys.exit(0)  # for testing, exit after processing the first polygon
 
 
-    return total_carbon
+    return total_carbon, carbon_mobilization_layers
 
 
 
@@ -263,13 +265,17 @@ def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, car
         else:
             carbon_data = carbon_data_list[0]
 
+        # calculate the total carbon mobilization based on the volume change and carbon data
+        total_carbon, carbon_mobilization_array = cal_carbon_mobilization(out_image,nodata, res, carbon_data, carbon_res, dem_diff_range=v_range, dem_diff_scale=scale)
+
+
         # # check the resmapled data by saving it to a file, and check if the resampled data is correct
         # # as they crop to the same polygon, the transform should be the same, so we can use the transform from dem diff raster
-        # raster_io.save_numpy_array_to_rasterfile(out_image, f'out_image_{idx}.tif', image_tiles[0],  nodata=nodata, transform=out_transform)
-        # raster_io.save_numpy_array_to_rasterfile(carbon_data, f'carbon_data_resampled_{idx}.tif', carbon_tiles[0],  nodata=carbon_nodata, transform=out_transform)
+        if b_debug_save_raster:
+            raster_io.save_numpy_array_to_rasterfile(out_image, f'out_image_{idx}.tif', image_tiles[0],  nodata=nodata, transform=out_transform,verbose=False)
+            raster_io.save_numpy_array_to_rasterfile(carbon_data, f'carbon_data_resampled_{idx}.tif', carbon_tiles[0],  nodata=carbon_nodata, transform=out_transform,verbose=False)
+            raster_io.save_numpy_array_to_rasterfile(carbon_mobilization_array, f'carbon_mobilization_{idx}.tif', carbon_tiles[0],  nodata=carbon_nodata, transform=out_transform,verbose=False)
 
-        # calculate the total carbon mobilization based on the volume change and carbon data
-        total_carbon = cal_carbon_mobilization(out_image,nodata, res, carbon_data, carbon_res, dem_diff_range=v_range, dem_diff_scale=scale)
         
 
         # calculate the volume change
