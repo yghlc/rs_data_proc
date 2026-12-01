@@ -385,7 +385,7 @@ def cal_volumetric_change_from_dem_diff(boundary_shp,raster_file_or_files,carbon
     # if os.path.isfile(save_path) is False:
     #     io_function.copy_file_to_dst(boundary_shp, save_path)
     # carbon_move_list
-    total_carbon_sum = sum(carbon_mogive_list)
+    total_carbon_sum = sum(carbon_move_list)
     if total_carbon_sum > 0:
         basic.outputlogMessage(f"Total carbon moved: {total_carbon_sum} Kg, {total_carbon_sum/1e12} Pg")
 
