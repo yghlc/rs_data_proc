@@ -26,7 +26,12 @@ from multiprocessing import Pool
 
 from skimage.transform import resize
 
+# set True to save intermediate raster files for checking or debugging. Turn this off for normal runs to save disk space.
 b_debug_save_raster = True
+
+# the method for deep carbon extrapolation, currently, only support 'linear' and 'exponential_decay'
+# deep_carbon_extrapolation = 'linear' # or 'exponential_decay'
+deep_carbon_extrapolation = 'exponential_decay' # or ''
 
 def cal_volume(in_array, nodata,res_x, res_y,v_range=None, scale=1.0):
     # print(in_array)
@@ -124,13 +129,20 @@ def extrapolation_carbon_deeper_layers_lookup(carbon_mobilization_layers, max_nu
                     lookup_dict[(val1, val2, val3)] = y_linear
                 elif extrapolation == 'exponential_decay':
                     # y = A * exp(-k*x)
-                    if np.any(y <= 0):
+                    if np.any(y < 0):
+                        # print('debuing,', x, y)
                         raise ValueError("Exponential decay fit requires all y values to be positive.")
-                    slope, intercept = np.polyfit(x, np.log(y), 1)
-                    A = np.exp(intercept)
-                    k = -slope
-                    y_exp = A * np.exp(-k * x_new)
-                    lookup_dict[(val1, val2, val3)] = y_exp
+                    elif np.any(y == 0):
+                        # likely, nodata in the raster, so we cannot fit an exponential decay model with zero values.
+                        # just set the output as zero 
+                        lookup_dict[(val1, val2, val3)] = np.zeros_like(x_new)
+                        # raise ValueError("Exponential decay fit requires all y values to be positive and non-zero.")
+                    else:
+                        slope, intercept = np.polyfit(x, np.log(y), 1)
+                        A = np.exp(intercept)
+                        k = -slope
+                        y_exp = A * np.exp(-k * x_new)
+                        lookup_dict[(val1, val2, val3)] = y_exp
                 else:
                     raise ValueError('extrapolation should be linear or exponential_decay')
 
@@ -266,7 +278,8 @@ def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, car
             carbon_data = carbon_data_list[0]
 
         # calculate the total carbon mobilization based on the volume change and carbon data
-        total_carbon, carbon_mobilization_array = cal_carbon_mobilization(out_image,nodata, res, carbon_data, carbon_res, dem_diff_range=v_range, dem_diff_scale=scale)
+        total_carbon, carbon_mobilization_array = cal_carbon_mobilization(out_image,nodata, res, carbon_data, carbon_res, 
+                                                dem_diff_range=v_range, dem_diff_scale=scale, extrapolation=deep_carbon_extrapolation)
 
 
         # # check the resmapled data by saving it to a file, and check if the resampled data is correct
@@ -434,6 +447,18 @@ def main(options, args):
 
     #TODO: add a option to set the range, for now, we use the default value [-2.0, None] to calculate the volume change
 
+
+
+    # output some information about the processing
+    basic.outputlogMessage(f"Input shapefile: {boundary_shp}")
+    basic.outputlogMessage(f"DEM difference path: {dem_diff_path}")
+    basic.outputlogMessage(f"Carbon raster path: {carbon_path}")
+    basic.outputlogMessage(f"Save path: {save_path}")
+    basic.outputlogMessage(f"Process number: {process_num}")
+    basic.outputlogMessage(f"nodata on DEM difference: {bit16_nodata}")
+    basic.outputlogMessage(f"DEM diff change range: [None, -2.0]")
+    basic.outputlogMessage(f"To save raster for checking: {b_debug_save_raster}")
+    basic.outputlogMessage(f"The method for deep carbon extrapolation: {deep_carbon_extrapolation}")
 
 
     cal_volumetric_change_from_dem_diff(boundary_shp, dem_diff_path, carbon_raster=carbon_path, save_path=save_path, v_range=[None,-2.0],
