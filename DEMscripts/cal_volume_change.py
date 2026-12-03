@@ -33,6 +33,8 @@ b_debug_save_raster = True
 # deep_carbon_extrapolation = 'linear' # or 'exponential_decay'
 deep_carbon_extrapolation = 'exponential_decay' # or ''
 
+b_log_convert_NCSCDv2_to_kg = True
+
 def cal_volume(in_array, nodata,res_x, res_y,v_range=None, scale=1.0):
     # print(in_array)
     # print(in_array.shape)
@@ -259,13 +261,20 @@ def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, car
     else:
         carbon_nodata = raster_io.get_nodata(carbon_tiles[0])
         carbon_res, _ = raster_io.get_xres_yres_file(carbon_tiles[0])  # assume square pixel, so use xres
-        _, _, carbon_band_count, _ = raster_io.get_height_width_bandnum_dtype(carbon_tiles[0])
+        _, _, carbon_band_count, carbon_dtype = raster_io.get_height_width_bandnum_dtype(carbon_tiles[0])
         # print('carbon raster band count:', carbon_band_count)
         # read all bands
         carbon_data_list = []
         for band in range(1, carbon_band_count + 1):
             carbon_data, carbon_transform, _ = raster_statistic.read_raster_data_img_list_geo(idx, polygon, carbon_tiles, carbon_tile_polygons, nodata=carbon_nodata,
                                           band=band, all_touched=all_touched, tile_min_overlap=tile_min_overlap)
+            if carbon_dtype == 'int16' and os.path.basename(carbon_tiles[0]).startswith('NCSCDv2'):
+                carbon_data = carbon_data.astype(np.float32) / 10.0 # convert from hg to kg (1 hg = 0.1 kg)
+                global b_log_convert_NCSCDv2_to_kg
+                if b_log_convert_NCSCDv2_to_kg:
+                    basic.outputlogMessage('Converting NCSCDv2 carbon data from hg to kg.')
+                    b_log_convert_NCSCDv2_to_kg = False # only output the log once in a subsequent run
+            
             # resample carbon raster to the same shape as dem diff raster
             if carbon_data.shape != out_image.shape:
                 carbon_data = resample_raster_to_match_another(carbon_data, out_image, method='nearest')
