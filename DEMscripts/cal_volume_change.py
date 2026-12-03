@@ -18,6 +18,8 @@ import raster_io
 import basic_src.basic as basic
 import basic_src.io_function as io_function
 
+import parameters
+
 from datetime import datetime
 import raster_statistic
 
@@ -26,12 +28,12 @@ from multiprocessing import Pool
 
 from skimage.transform import resize
 
-# set True to save intermediate raster files for checking or debugging. Turn this off for normal runs to save disk space.
-b_debug_save_raster = True
+# # set True to save intermediate raster files for checking or debugging. Turn this off for normal runs to save disk space.
+# b_debug_save_raster = True
 
-# the method for deep carbon extrapolation, currently, only support 'linear' and 'exponential_decay'
-# deep_carbon_extrapolation = 'linear' # or 'exponential_decay'
-deep_carbon_extrapolation = 'exponential_decay' # or ''
+# # the method for deep carbon extrapolation, currently, only support 'linear' and 'exponential_decay'
+# # deep_carbon_extrapolation = 'linear' # or 'exponential_decay', or ignore
+# deep_carbon_extrapolation = 'exponential_decay' # or ''
 
 b_log_convert_NCSCDv2_to_kg = True
 
@@ -122,14 +124,14 @@ def extrapolation_carbon_deeper_layers_lookup(carbon_mobilization_layers, max_nu
                 x = np.array([1, 2, 3])
                 y = np.array([val1, val2, val3])
                 x_new = np.arange(4, max_num_layers + 1) # for layers beyond the first three
-                if extrapolation == 'linear':
+                if extrapolation.lower() == 'linear':
                     # y=mx+b
                     m, b = np.polyfit(x, y, 1)
                     y_linear = m * x_new + b
                     # if smaller than 0, then set a 0
                     y_linear[y_linear < 0] = 0
                     lookup_dict[(val1, val2, val3)] = y_linear
-                elif extrapolation == 'exponential_decay':
+                elif extrapolation.lower() == 'exponential_decay':
                     # y = A * exp(-k*x)
                     if np.any(y < 0):
                         # print('debuing,', x, y)
@@ -145,8 +147,10 @@ def extrapolation_carbon_deeper_layers_lookup(carbon_mobilization_layers, max_nu
                         k = -slope
                         y_exp = A * np.exp(-k * x_new)
                         lookup_dict[(val1, val2, val3)] = y_exp
+                elif extrapolation.lower() == 'ignore':
+                    lookup_dict[(val1, val2, val3)] = np.zeros_like(x_new)
                 else:
-                    raise ValueError('extrapolation should be linear or exponential_decay')
+                    raise ValueError('extrapolation should be linear, exponential_decay, or ignore')
 
     # print("lookup_dict:", lookup_dict)
     return lookup_dict
@@ -239,7 +243,7 @@ def cal_carbon_mobilization(dem_diff_array,dem_diff_nodata, dem_diff_res, carbon
 
 
 
-def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, carbon_tiles,carbon_tile_polygons, nodata=None,v_range=None,
+def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, carbon_tiles,carbon_tile_polygons, setting_ini, nodata=None,v_range=None,
                            all_touched=True,tile_min_overlap=None,scale=1.0):
     ''' calculate volume for a polygon, allow multiple polygons
     '''
@@ -259,6 +263,9 @@ def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, car
         # NO carbon raster, return None for carbon data
         return out_volume, pixel_count, not_in_range_c, min_v, max_v, total_carbon
     else:
+        b_debug_save_raster = parameters.get_bool_parameters(setting_ini, 'b_debug_save_raster')
+        deep_carbon_extrapolation = parameters.get_string_parameters(setting_ini, 'deep_carbon_extrapolation')
+
         carbon_nodata = raster_io.get_nodata(carbon_tiles[0])
         carbon_res, _ = raster_io.get_xres_yres_file(carbon_tiles[0])  # assume square pixel, so use xres
         _, _, carbon_band_count, carbon_dtype = raster_io.get_height_width_bandnum_dtype(carbon_tiles[0])
@@ -304,7 +311,7 @@ def cal_volume_one_polygon(idx, polygon, res,image_tiles, img_tile_polygons, car
         return out_volume, pixel_count, not_in_range_c, min_v, max_v, total_carbon
 
 def cal_volumetric_change_from_dem_diff(boundary_shp,raster_file_or_files,carbon_raster=None, save_path=None,v_range=None,
-                                        tile_min_overlap=None, nodata=None,buffer=None, all_touched=True, process_num=1):
+                                        tile_min_overlap=None, nodata=None,buffer=None, all_touched=True, process_num=1, setting_ini=None):
     '''
     calculate the volumetric changes of all polygons in a vector file, allow multiple rasters
     :param boundary_shp:
@@ -375,7 +382,7 @@ def cal_volumetric_change_from_dem_diff(boundary_shp,raster_file_or_files,carbon
     if process_num == 1:
 
         for idx, polygon in enumerate(polygons):
-            out_volume, pixel_count, not_in_range_c, min_v, max_v, carbon_move = cal_volume_one_polygon(idx, polygon, res_x, image_tiles, img_tile_polygons,carbon_tiles,carbon_tile_polygons,
+            out_volume, pixel_count, not_in_range_c, min_v, max_v, carbon_move = cal_volume_one_polygon(idx, polygon, res_x, image_tiles, img_tile_polygons,carbon_tiles,carbon_tile_polygons,setting_ini,
                                                 nodata=nodata, v_range=v_range,all_touched=all_touched,
                                                 tile_min_overlap=tile_min_overlap,scale=scale)
             volume_res_list.append(out_volume)
@@ -389,7 +396,7 @@ def cal_volumetric_change_from_dem_diff(boundary_shp,raster_file_or_files,carbon
 
     elif process_num > 1:
         threadpool = Pool(process_num)
-        para_list = [(idx, polygon, res_x, image_tiles, img_tile_polygons, carbon_tiles, carbon_tile_polygons, nodata, v_range, all_touched,
+        para_list = [(idx, polygon, res_x, image_tiles, img_tile_polygons, carbon_tiles, carbon_tile_polygons, setting_ini, nodata, v_range, all_touched,
                       tile_min_overlap,scale)
                      for idx, polygon in enumerate(polygons)]
         results = threadpool.starmap(cal_volume_one_polygon, para_list)
@@ -454,6 +461,12 @@ def main(options, args):
     bit16_nodata = 32767
     carbon_path = options.carbon_raster
 
+
+    setting_ini = options.setting_ini
+    # if setting_ini is not None:
+    #     b_debug_save_raster = parameters.get_bool_parameters(setting_ini, 'b_debug_save_raster')
+    #     deep_carbon_extrapolation = parameters.get_string_parameters(setting_ini, 'deep_carbon_extrapolation')
+
     #TODO: add a option to set the range, for now, we use the default value [-2.0, None] to calculate the volume change
 
 
@@ -466,13 +479,12 @@ def main(options, args):
     basic.outputlogMessage(f"Process number: {process_num}")
     basic.outputlogMessage(f"nodata on DEM difference: {bit16_nodata}")
     basic.outputlogMessage(f"DEM diff change range: [None, -2.0]")
-    basic.outputlogMessage(f"To save raster for checking: {b_debug_save_raster}")
-    basic.outputlogMessage(f"The method for deep carbon extrapolation: {deep_carbon_extrapolation}")
+    basic.outputlogMessage(f"Setting ini file: {setting_ini}")
 
 
     cal_volumetric_change_from_dem_diff(boundary_shp, dem_diff_path, carbon_raster=carbon_path, save_path=save_path, v_range=[None,-2.0],
                                         tile_min_overlap=None, nodata=bit16_nodata, all_touched=True,
-                                        process_num=process_num)
+                                        process_num=process_num, setting_ini=setting_ini)
 
 
     basic.outputlogMessage("Processing completed.")
@@ -486,6 +498,10 @@ if __name__ == "__main__":
     parser.add_option("-s", "--save_path",
                       action="store", dest="save_path",
                       help="The path to save the output as a new file")
+
+    parser.add_option("-i", "--setting_ini",
+                      action="store", dest="setting_ini",
+                      help="The path to the setting ini file")
 
     parser.add_option("-c", "--carbon_raster",
                       action="store", dest="carbon_raster",
