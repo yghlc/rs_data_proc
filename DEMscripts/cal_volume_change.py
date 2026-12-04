@@ -28,6 +28,7 @@ from multiprocessing import Pool
 
 from skimage.transform import resize
 import time
+machine_name = os.uname()[1]
 
 # # set True to save intermediate raster files for checking or debugging. Turn this off for normal runs to save disk space.
 # b_debug_save_raster = True
@@ -489,7 +490,8 @@ def main(options, args):
                                         process_num=process_num, setting_ini=setting_ini)
 
 
-    basic.outputlogMessage(f"Processing completed, total time: {time.time() - t0} seconds ({(time.time() - t0)/60} minutes)")
+    basic.outputlogMessage(f"Processing on machine {machine_name} completed, "
+                           f"total time: {(time.time() - t0):.2f} seconds ({(time.time() - t0)/60:.2f} minutes)")
 
 
 if __name__ == "__main__":
