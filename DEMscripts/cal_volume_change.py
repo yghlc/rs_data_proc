@@ -489,7 +489,7 @@ def main(options, args):
                                         process_num=process_num, setting_ini=setting_ini)
 
 
-    basic.outputlogMessage(f"Processing completed, total time: {time.time() - t0} seconds")
+    basic.outputlogMessage(f"Processing completed, total time: {time.time() - t0} seconds ({(time.time() - t0)/60} minutes)")
 
 
 if __name__ == "__main__":
