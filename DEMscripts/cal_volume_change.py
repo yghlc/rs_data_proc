@@ -27,6 +27,7 @@ import numpy as np
 from multiprocessing import Pool
 
 from skimage.transform import resize
+import time
 
 # # set True to save intermediate raster files for checking or debugging. Turn this off for normal runs to save disk space.
 # b_debug_save_raster = True
@@ -452,6 +453,7 @@ def main(options, args):
 
     # test_cal_volumetric_change_from_dem_diff()
     # sys.exit(0)
+    t0 = time.time()
 
     boundary_shp = args[0]
     dem_diff_path = args[1]
@@ -487,7 +489,7 @@ def main(options, args):
                                         process_num=process_num, setting_ini=setting_ini)
 
 
-    basic.outputlogMessage("Processing completed.")
+    basic.outputlogMessage(f"Processing completed, total time: {time.time() - t0} seconds")
 
 
 if __name__ == "__main__":
